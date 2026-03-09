@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Beat Grid - Drum Onset Detector</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    color: #e0e0f0;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 20px;
+  }
+  h1 { color: #ff6644; font-size: 18px; letter-spacing: 0.2em; margin-bottom: 4px; }
+  .subtitle { color: #555; font-size: 11px; letter-spacing: 0.15em; margin-bottom: 24px; }
+
+  .player { width: 100%; max-width: 900px; }
+
+  /* ─── SOURCE INPUT ─── */
+  .source-section {
+    display: flex; gap: 8px; margin-bottom: 16px; align-items: center;
+  }
+  .source-section input[type="text"] {
+    flex: 1; background: #111118; border: 1px solid #2a2a3e; color: #e0e0f0;
+    padding: 8px 12px; border-radius: 6px; font-family: inherit; font-size: 11px;
+    outline: none;
+  }
+  .source-section input[type="text"]:focus { border-color: #ff6644; }
+
+  button {
+    background: #1a1a2e; border: 1px solid #2a2a3e; color: #e0e0f0;
+    padding: 8px 16px; border-radius: 6px; cursor: pointer;
+    font-family: inherit; font-size: 11px; letter-spacing: 0.1em;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  button:hover { border-color: #ff6644; color: #ff6644; }
+  button.active { background: #ff6644; color: #000; border-color: #ff6644; font-weight: 700; }
+  button:disabled { opacity: 0.3; cursor: default; }
+
+  .upload-btn {
+    background: transparent; border: 1px dashed #2a2a3e; color: #555;
+  }
+  .upload-btn:hover { border-color: #ff6644; color: #ff6644; }
+
+  /* ─── INFO BAR ─── */
+  .info-bar {
+    display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;
+    margin-bottom: 16px; padding: 10px 16px;
+    background: #111118; border: 1px solid #1e1e2e; border-radius: 8px;
+    font-size: 10px; color: #777; letter-spacing: 0.1em;
+  }
+  .info-bar .val { font-weight: 700; }
+  .val-kick { color: #ff6644; }
+  .val-snare { color: #ffaa00; }
+  .val-hihat { color: #44aaff; }
+  .val-default { color: #ff6644; }
+  .bpm-controls { display: flex; align-items: center; gap: 4px; }
+  .bpm-controls button { padding: 2px 6px; font-size: 9px; }
+  .bpm-input {
+    width: 48px; background: #0a0a0f; border: 1px solid #2a2a3e; color: #ff6644;
+    text-align: center; font-family: inherit; font-size: 11px; font-weight: 700;
+    padding: 2px; border-radius: 4px; outline: none;
+  }
+  .bpm-input:focus { border-color: #ff6644; }
+
+  /* ─── SENSITIVITY ─── */
+  .sensitivity-row {
+    display: flex; align-items: center; gap: 10px; justify-content: center;
+    margin-bottom: 16px; font-size: 10px; color: #555; letter-spacing: 0.1em;
+  }
+  .sensitivity-slider {
+    width: 120px; -webkit-appearance: none; appearance: none;
+    height: 3px; background: #1e1e2e; border-radius: 2px; outline: none;
+  }
+  .sensitivity-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px;
+    background: #ff6644; border-radius: 50%; cursor: pointer;
+  }
+
+  /* ─── TRANSPORT ─── */
+  .transport {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+  }
+  .progress-container {
+    flex: 1; height: 6px; background: #1e1e2e; border-radius: 3px;
+    cursor: pointer; position: relative;
+  }
+  .progress-fill {
+    height: 100%; background: #ff6644; border-radius: 3px;
+    width: 0%; transition: width 0.1s linear;
+  }
+  .time { font-size: 10px; color: #555; min-width: 36px; }
+
+  /* ─── BAR NAVIGATION ─── */
+  .bar-nav {
+    display: flex; align-items: center; gap: 10px; justify-content: center;
+    margin-bottom: 12px; font-size: 11px; color: #777; letter-spacing: 0.1em;
+  }
+  .bar-nav button { padding: 4px 10px; font-size: 11px; }
+  .bar-nav select {
+    background: #111118; border: 1px solid #2a2a3e; color: #e0e0f0;
+    padding: 4px 8px; border-radius: 4px; font-family: inherit; font-size: 10px;
+    outline: none; cursor: pointer;
+  }
+
+  /* ─── GRID ─── */
+  .grid-container {
+    margin-bottom: 16px;
+    max-height: 600px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #2a2a3e #0a0a0f;
+  }
+  .bar-group {
+    margin-bottom: 6px;
+    border: 1px solid #1a1a2e;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .bar-header {
+    font-size: 9px; color: #444; letter-spacing: 0.05em;
+    padding: 2px 8px; background: #0d0d14;
+  }
+  .inst-row {
+    display: grid;
+    grid-template-columns: 28px repeat(16, 1fr);
+    gap: 2px;
+    padding: 2px 4px;
+  }
+  .inst-label {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 8px; font-weight: 700; letter-spacing: 0.05em;
+  }
+  .inst-label.kick { color: #ff6644; }
+  .inst-label.snare { color: #ffaa00; }
+  .inst-label.hihat { color: #44aaff; }
+
+  .grid-cell {
+    height: 22px;
+    background: #1a1a2e;
+    border: 1px solid #2a2a3e;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.1s, box-shadow 0.1s;
+  }
+  .grid-cell:hover { border-color: #444; }
+  .grid-cell.beat-start { border-left: 2px solid #333348; }
+
+  /* Instrument-specific active colors */
+  .grid-cell.active-kick {
+    background: #ff6644;
+    box-shadow: 0 0 6px #ff664444;
+  }
+  .grid-cell.active-snare {
+    background: #ffaa00;
+    box-shadow: 0 0 6px #ffaa0044;
+  }
+  .grid-cell.active-hihat {
+    background: #44aaff;
+    box-shadow: 0 0 6px #44aaff44;
+  }
+
+  /* Roll visualization */
+  .grid-cell.roll-start { border-radius: 3px 0 0 3px; border-right: none; }
+  .grid-cell.roll-mid { border-radius: 0; border-left: none; border-right: none; }
+  .grid-cell.roll-end { border-radius: 0 3px 3px 0; border-left: none; }
+
+  .grid-cell.playhead {
+    outline: 2px solid #00ff9f;
+    outline-offset: -1px;
+  }
+
+  /* Multi-hit cells */
+  .grid-cell.multi-hit-kick { background: #ff664433; border-color: #ff6644; }
+  .grid-cell.multi-hit-snare { background: #ffaa0033; border-color: #ffaa00; }
+  .grid-cell.multi-hit-hihat { background: #44aaff33; border-color: #44aaff; }
+
+  .sub-hit { border-radius: 50%; position: absolute; }
+  .sub-hit.kick { background: #ff6644; }
+  .sub-hit.snare { background: #ffaa00; }
+  .sub-hit.hihat { background: #44aaff; }
+
+  /* ─── WAVEFORM ─── */
+  #waveformOverview {
+    width: 100%; height: 60px; display: block;
+    border-radius: 8px; background: #111118;
+    border: 1px solid #1e1e2e; margin-bottom: 12px;
+    cursor: pointer;
+  }
+
+  /* ─── EXPORT ─── */
+  .export-section {
+    display: flex; gap: 8px; justify-content: center; margin-bottom: 12px;
+  }
+
+  .status { text-align: center; font-size: 11px; color: #444; letter-spacing: 0.1em; }
+  .status.loading { color: #ffaa00; }
+  .status.error { color: #ff4444; }
+  .status.success { color: #00ff9f; }
+</style>
+</head>
+<body>
+<h1>BEAT GRID</h1>
+<div class="subtitle">DRUM ONSET DETECTOR + STEP SEQUENCER</div>
+
+<div class="player">
+  <!-- Source -->
+  <div class="source-section">
+    <input type="text" id="urlInput" value="drums.wav" placeholder="Audio URL or filename">
+    <button id="loadUrlBtn" onclick="loadFromURL()">LOAD</button>
+    <button class="upload-btn" onclick="document.getElementById('fileUpload').click()">+ UPLOAD</button>
+    <input type="file" id="fileUpload" accept=".wav,.mp3,.flac,.ogg,.m4a,.aac" style="display:none" onchange="loadFromFile(event)">
+    <button class="upload-btn" onclick="document.getElementById('sessionUpload').click()">SESSION</button>
+    <input type="file" id="sessionUpload" accept=".json" style="display:none" onchange="loadSessionJSON(event)">
+  </div>
+  <div class="source-section" id="stemSelectorRow" style="display:none;">
+    <span style="font-size:10px; color:#777; letter-spacing:0.1em;">STEM:</span>
+    <select id="stemSelector" onchange="onStemSelect(this.value)"
+            style="flex:1; background:#111118; border:1px solid #2a2a3e; color:#e0e0f0;
+                   padding:8px 12px; border-radius:6px; font-family:inherit; font-size:11px; outline:none;">
+    </select>
+  </div>
+
+  <!-- Info Bar -->
+  <div class="info-bar">
+    <div class="bpm-controls">
+      BPM:
+      <button onclick="halveBPM()">&div;2</button>
+      <input type="text" class="bpm-input" id="bpmInput" value="--" onchange="onBPMChange()">
+      <button onclick="doubleBPM()">&times;2</button>
+    </div>
+    <span>BARS: <span class="val val-default" id="barCount">--</span></span>
+    <span>KK: <span class="val val-kick" id="kickCount">--</span></span>
+    <span>SN: <span class="val val-snare" id="snareCount">--</span></span>
+    <span>HH: <span class="val val-hihat" id="hihatCount">--</span></span>
+    <span>DENSITY: <span class="val val-default" id="density">--</span></span>
+  </div>
+
+  <!-- Sensitivity -->
+  <div class="sensitivity-row">
+    <span>SENSITIVITY</span>
+    <input type="range" class="sensitivity-slider" id="sensitivitySlider" min="80" max="250" value="140" oninput="onSensitivityChange(this.value)">
+    <span id="sensitivityVal">1.40</span>
+  </div>
+
+  <!-- Transport -->
+  <div class="transport">
+    <button id="playBtn" onclick="togglePlay()">PLAY</button>
+    <button onclick="stopPlayback()">STOP</button>
+    <span class="time" id="currentTime">0:00</span>
+    <div class="progress-container" onclick="seekFromProgress(event)">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <span class="time" id="totalTime">0:00</span>
+  </div>
+
+  <!-- Bar Nav -->
+  <div class="bar-nav">
+    <button onclick="prevBar()">&lt;</button>
+    <span>BAR <span id="currentBarDisplay">1</span> / <span id="totalBarsDisplay">--</span></span>
+    <button onclick="nextBar()">&gt;</button>
+    <select id="viewMode" onchange="onViewModeChange(this.value)">
+      <option value="single">SINGLE BAR</option>
+      <option value="4bar">4-BAR VIEW</option>
+      <option value="all">ALL BARS</option>
+    </select>
+  </div>
+
+  <!-- Grid -->
+  <div class="grid-container" id="gridContainer"></div>
+
+  <!-- Waveform Overview -->
+  <canvas id="waveformOverview"></canvas>
+
+  <!-- Export -->
+  <div class="export-section">
+    <button onclick="exportMiniNotation()">COPY MINI-NOTATION</button>
+    <button onclick="clearGrid()">CLEAR GRID</button>
+  </div>
+
+  <div class="status" id="status">Ready. Load audio to begin.</div>
+</div>
+
+<script src="shared/constants.js"></script>
+<script src="shared/timing.js"></script>
+<script>
+// ─── CONFIG & STATE ─────────────────────────────────────────────────────────
+// INSTRUMENTS, INST_COLORS, INST_LABELS loaded from shared/constants.js
+// fft, detectOnsets, detectBPMFromFlux, formatTime loaded from shared/timing.js
+
+let audioCtx = null;
+let audioBuffer = null;
+let playbackSource = null;
+
+let detectedBPM = null;
+let sessionTiming = null;  // populated if pipeline session JSON is loaded
+let loadedSession = null;  // full session JSON when loaded via SESSION button
+let onsetData = { times: [], strengths: [], instruments: [] };
+let gridData = { grid: [], bars: [], stepDur: 0, numSteps: 0, rolls: {}, firstBeat: 0 };
+
+let isPlaying = false;
+let playbackStartTime = 0;
+let playbackOffset = 0;
+let currentBarIndex = 0;
+let currentStepIndex = -1;
+let viewMode = 'single';
+let animFrame = null;
+let sensitivity = 1.4;
+
+// ─── AUDIO LOADING ──────────────────────────────────────────────────────────
+
+function ensureCtx() {
+  if (!audioCtx) audioCtx = new AudioContext();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+async function loadFromURL() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) return;
+  ensureCtx();
+  setStatus('Loading audio...', 'loading');
+  try {
+    const fullURL = url.startsWith('http') ? url : `http://localhost:8081/${url}`;
+    const resp = await fetch(fullURL);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const arrayBuf = await resp.arrayBuffer();
+    audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+    onAudioLoaded();
+  } catch (e) {
+    setStatus(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function loadFromFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  ensureCtx();
+  setStatus(`Loading ${file.name}...`, 'loading');
+  try {
+    const arrayBuf = await file.arrayBuffer();
+    audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+    onAudioLoaded();
+  } catch (e) {
+    setStatus(`Error: ${e.message}`, 'error');
+  }
+  event.target.value = '';
+}
+
+function loadSessionJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  setStatus(`Loading session ${file.name}...`, 'loading');
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const session = JSON.parse(e.target.result);
+      if (!session.stems || !Array.isArray(session.stems) || session.stems.length === 0) {
+        setStatus('Invalid session JSON: no stems array found.', 'error');
+        return;
+      }
+      if (!session.timing) {
+        setStatus('Invalid session JSON: no timing object found.', 'error');
+        return;
+      }
+
+      loadedSession = session;
+      sessionTiming = session.timing;
+      detectedBPM = session.timing.bpm;
+      document.getElementById('bpmInput').value = Math.round(detectedBPM);
+
+      // Populate stem selector
+      const selector = document.getElementById('stemSelector');
+      selector.innerHTML = '';
+      session.stems.forEach((stem, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = `${stem.stem_name} (${stem.meta.onset_count} onsets, ${(stem.pattern.density * 100).toFixed(1)}%)`;
+        selector.appendChild(opt);
+      });
+      document.getElementById('stemSelectorRow').style.display = 'flex';
+
+      loadStemGrid(0);
+      setStatus(`Session loaded: ${session.stems.length} stems. Select a stem to view.`, 'success');
+    } catch (err) {
+      setStatus(`Error parsing session JSON: ${err.message}`, 'error');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function loadStemGrid(stemIndex) {
+  if (!loadedSession || stemIndex < 0 || stemIndex >= loadedSession.stems.length) return;
+  const stem = loadedSession.stems[stemIndex];
+  const hits = stem.pattern.hits;
+  const stepDur = stem.grid.step_duration_sec;
+  const firstBeat = stem.grid.first_beat_sec;
+  const numSteps = hits.length;
+
+  // Map instrument labels: keep kick/snare/hihat, map "other" -> "kick"
+  const grid = hits.map(stepEvents => {
+    return stepEvents.map(evt => ({
+      time_sec: evt.time_sec,
+      velocity: evt.velocity,
+      instrument: INSTRUMENTS.includes(evt.instrument) ? evt.instrument : 'kick',
+      confidence: evt.confidence
+    }));
+  });
+
+  // Compute rolls (same logic as quantizeToGrid)
+  const rolls = {};
+  for (const inst of INSTRUMENTS) {
+    rolls[inst] = new Array(numSteps).fill(null);
+    let runStart = -1;
+    for (let i = 0; i <= numSteps; i++) {
+      const hasHit = i < numSteps && grid[i].some(e => e.instrument === inst);
+      if (hasHit && runStart === -1) {
+        runStart = i;
+      } else if (!hasHit && runStart !== -1) {
+        if (i - runStart >= 3) {
+          rolls[inst][runStart] = 'start';
+          for (let j = runStart + 1; j < i - 1; j++) rolls[inst][j] = 'mid';
+          rolls[inst][i - 1] = 'end';
+        }
+        runStart = -1;
+      }
+    }
+  }
+
+  // Build bars (16 steps per bar)
+  const bars = [];
+  for (let i = 0; i < numSteps; i += 16) {
+    const bar = grid.slice(i, i + 16);
+    while (bar.length < 16) bar.push([]);
+    bars.push(bar);
+  }
+
+  gridData = { grid, bars, stepDur, numSteps, rolls, firstBeat };
+
+  detectedBPM = stem.meta.bpm;
+  document.getElementById('bpmInput').value = Math.round(detectedBPM);
+  currentBarIndex = 0;
+
+  const firstActiveBar = bars.findIndex(bar =>
+    bar.some(step => step.length > 0)
+  );
+  if (firstActiveBar > 0) currentBarIndex = firstActiveBar;
+
+  renderGrid();
+  updateStats();
+
+  // Clear waveform if no audio loaded
+  if (!audioBuffer) {
+    const canvas = document.getElementById('waveformOverview');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    document.getElementById('totalTime').textContent = formatTime(stem.meta.duration_sec);
+  }
+
+  setStatus(`Stem: ${stem.stem_name} | ${numSteps} steps, ${bars.length} bars`, 'success');
+}
+
+function onStemSelect(value) {
+  loadStemGrid(parseInt(value));
+}
+
+function onAudioLoaded() {
+  stopPlayback();
+  setStatus('Analyzing audio...', 'loading');
+
+  document.getElementById('totalTime').textContent = formatTime(audioBuffer.duration);
+
+  // Detect onsets first (precise spectral flux), then derive BPM from them
+  onsetData = detectOnsets(audioBuffer, sensitivity);
+  if (sessionTiming) {
+    // Session JSON provides authoritative BPM — skip detection
+    detectedBPM = sessionTiming.bpm;
+  } else {
+    detectedBPM = detectBPMFromFlux(onsetData);
+  }
+  document.getElementById('bpmInput').value = detectedBPM ? Math.round(detectedBPM) : '--';
+
+  if (detectedBPM) {
+    gridData = quantizeToGrid(onsetData, detectedBPM);
+  }
+
+  currentBarIndex = 0;
+  renderGrid();
+  drawWaveformOverview();
+  updateStats();
+
+  const firstActiveBar = gridData.bars.findIndex(bar =>
+    bar.some(step => step.length > 0)
+  );
+  if (firstActiveBar > 0) currentBarIndex = firstActiveBar;
+  renderGrid();
+
+  const total = onsetData.times.length;
+  setStatus(`Loaded. ${total} onsets detected across ${gridData.bars.length} bars.`, 'success');
+}
+
+// ─── GRID QUANTIZATION ──────────────────────────────────────────────────────
+
+function quantizeToGrid(onset, bpm) {
+  // Canonical timing: use session timing if available, else derive from BPM
+  const fallback = canonicalTiming(bpm);
+  const beatDur = sessionTiming ? sessionTiming.beat_duration_sec : fallback.beatDur;
+  const stepDur = sessionTiming ? sessionTiming.step_duration_sec : fallback.stepDur;
+  const firstBeat = sessionTiming ? sessionTiming.first_beat_sec : 0;
+  const totalDur = audioBuffer.duration;
+  const numSteps = Math.ceil((totalDur - firstBeat) / stepDur);
+
+  // Each step is a flat event list
+  const grid = [];
+  for (let i = 0; i < numSteps; i++) grid.push([]);
+
+  for (let i = 0; i < onset.times.length; i++) {
+    const t = onset.times[i];
+    const idx = Math.round((t - firstBeat) / stepDur);
+    if (idx >= 0 && idx < numSteps) {
+      const flags = onset.instruments[i];
+      const vel = onset.strengths[i] || 0.8;
+      // Add one event per flagged instrument (preserves multi-hits)
+      for (const inst of INSTRUMENTS) {
+        if (flags[inst]) {
+          grid[idx].push({
+            time_sec: t,
+            velocity: vel,
+            instrument: inst,
+            confidence: vel
+          });
+        }
+      }
+    }
+  }
+
+  // Roll markers: stored separately per instrument
+  const rolls = {};
+  for (const inst of INSTRUMENTS) {
+    rolls[inst] = new Array(numSteps).fill(null);
+    let runStart = -1;
+    for (let i = 0; i <= numSteps; i++) {
+      const hasHit = i < numSteps && grid[i].some(e => e.instrument === inst);
+      if (hasHit && runStart === -1) {
+        runStart = i;
+      } else if (!hasHit && runStart !== -1) {
+        if (i - runStart >= 3) {
+          rolls[inst][runStart] = 'start';
+          for (let j = runStart + 1; j < i - 1; j++) rolls[inst][j] = 'mid';
+          rolls[inst][i - 1] = 'end';
+        }
+        runStart = -1;
+      }
+    }
+  }
+
+  const bars = [];
+  for (let i = 0; i < numSteps; i += 16) {
+    const bar = grid.slice(i, i + 16);
+    while (bar.length < 16) bar.push([]);
+    bars.push(bar);
+  }
+
+  return { grid, bars, stepDur, numSteps, rolls, firstBeat };
+}
+
+// ─── GRID RENDERING ─────────────────────────────────────────────────────────
+
+function renderGrid() {
+  const container = document.getElementById('gridContainer');
+  container.innerHTML = '';
+  if (!gridData.bars.length) return;
+
+  let visibleBars, barOffset;
+  switch (viewMode) {
+    case 'single':
+      visibleBars = [gridData.bars[currentBarIndex]];
+      barOffset = currentBarIndex;
+      break;
+    case '4bar':
+      visibleBars = gridData.bars.slice(currentBarIndex, currentBarIndex + 4);
+      barOffset = currentBarIndex;
+      break;
+    case 'all':
+      visibleBars = gridData.bars;
+      barOffset = 0;
+      break;
+  }
+
+  for (let b = 0; b < visibleBars.length; b++) {
+    const group = document.createElement('div');
+    group.className = 'bar-group';
+
+    const header = document.createElement('div');
+    header.className = 'bar-header';
+    header.textContent = 'BAR ' + String(barOffset + b + 1).padStart(2, '0');
+    group.appendChild(header);
+
+    // One row per instrument (hihat on top, kick on bottom)
+    for (const inst of INSTRUMENTS) {
+      const row = document.createElement('div');
+      row.className = 'inst-row';
+
+      const label = document.createElement('div');
+      label.className = `inst-label ${inst}`;
+      label.textContent = INST_LABELS[inst];
+      row.appendChild(label);
+
+      for (let s = 0; s < 16; s++) {
+        const cell = document.createElement('div');
+        cell.className = 'grid-cell';
+        cell.dataset.bar = barOffset + b;
+        cell.dataset.step = s;
+        cell.dataset.inst = inst;
+        if (s % 4 === 0) cell.classList.add('beat-start');
+
+        const step = visibleBars[b][s];
+        const instEvents = step ? step.filter(e => e.instrument === inst) : [];
+        const globalStep = (barOffset + b) * 16 + s;
+        const rollType = gridData.rolls && gridData.rolls[inst] ? gridData.rolls[inst][globalStep] : null;
+
+        if (instEvents.length === 1) {
+          // Single hit — full cell highlight
+          cell.classList.add(`active-${inst}`);
+          cell.style.opacity = (0.4 + instEvents[0].velocity * 0.6).toString();
+          if (rollType) cell.classList.add(`roll-${rollType}`);
+        } else if (instEvents.length > 1) {
+          // Multiple hits — sub-step dot positioning
+          cell.classList.add(`multi-hit-${inst}`);
+          cell.style.position = 'relative';
+          cell.style.overflow = 'hidden';
+          if (rollType) cell.classList.add(`roll-${rollType}`);
+          const stepStartTime = globalStep * gridData.stepDur + (gridData.firstBeat || 0);
+          for (const evt of instEvents) {
+            const relPos = Math.max(0, Math.min(1,
+              (evt.time_sec - stepStartTime) / gridData.stepDur
+            ));
+            const dot = document.createElement('div');
+            dot.className = `sub-hit ${inst}`;
+            dot.style.left = `${relPos * 100}%`;
+            dot.style.top = '50%';
+            dot.style.transform = 'translate(-50%, -50%)';
+            dot.style.width = '4px';
+            dot.style.height = '4px';
+            dot.style.opacity = (0.5 + evt.velocity * 0.5).toString();
+            cell.appendChild(dot);
+          }
+        }
+
+        cell.addEventListener('click', () => toggleStep(barOffset + b, s, inst));
+        row.appendChild(cell);
+      }
+      group.appendChild(row);
+    }
+    container.appendChild(group);
+  }
+
+  document.getElementById('currentBarDisplay').textContent = currentBarIndex + 1;
+  document.getElementById('totalBarsDisplay').textContent = gridData.bars.length;
+}
+
+function toggleStep(barIdx, stepIdx, inst) {
+  if (barIdx >= gridData.bars.length) return;
+  const step = gridData.bars[barIdx][stepIdx];
+  const globalIdx = barIdx * 16 + stepIdx;
+  const hasHit = step.some(e => e.instrument === inst);
+
+  if (hasHit) {
+    // Remove all events for this instrument at this step
+    const filtered = step.filter(e => e.instrument !== inst);
+    gridData.bars[barIdx][stepIdx] = filtered;
+    if (globalIdx < gridData.grid.length) {
+      gridData.grid[globalIdx] = filtered;
+    }
+  } else {
+    // Add a manual event
+    const firstBeat = gridData.firstBeat || 0;
+    const evt = {
+      time_sec: globalIdx * gridData.stepDur + firstBeat,
+      velocity: 1.0,
+      instrument: inst,
+      confidence: 1.0
+    };
+    step.push(evt);
+    if (globalIdx < gridData.grid.length) {
+      gridData.grid[globalIdx].push(evt);
+    }
+  }
+  renderGrid();
+  updateStats();
+}
+
+// ─── BAR NAVIGATION ─────────────────────────────────────────────────────────
+
+function prevBar() {
+  const step = viewMode === '4bar' ? 4 : 1;
+  currentBarIndex = Math.max(0, currentBarIndex - step);
+  renderGrid();
+}
+
+function nextBar() {
+  const step = viewMode === '4bar' ? 4 : 1;
+  const max = Math.max(0, gridData.bars.length - (viewMode === '4bar' ? 4 : 1));
+  currentBarIndex = Math.min(max, currentBarIndex + step);
+  renderGrid();
+}
+
+function onViewModeChange(mode) {
+  viewMode = mode;
+  renderGrid();
+}
+
+// ─── PLAYBACK ───────────────────────────────────────────────────────────────
+
+function togglePlay() {
+  if (!audioCtx || !audioBuffer) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  if (isPlaying) {
+    playbackOffset = audioCtx.currentTime - playbackStartTime;
+    stopSource();
+    isPlaying = false;
+    document.getElementById('playBtn').textContent = 'PLAY';
+    document.getElementById('playBtn').classList.remove('active');
+    cancelAnimationFrame(animFrame);
+  } else {
+    startSource(playbackOffset);
+    document.getElementById('playBtn').textContent = 'PAUSE';
+    document.getElementById('playBtn').classList.add('active');
+  }
+}
+
+function startSource(offset = 0) {
+  playbackSource = audioCtx.createBufferSource();
+  playbackSource.buffer = audioBuffer;
+  playbackSource.connect(audioCtx.destination);
+  playbackSource.start(0, offset);
+  playbackStartTime = audioCtx.currentTime - offset;
+  isPlaying = true;
+  currentStepIndex = -1;
+  playbackSource.onended = () => {
+    if (isPlaying) stopPlayback();
+  };
+  animFrame = requestAnimationFrame(updatePlayhead);
+}
+
+function stopSource() {
+  try { if (playbackSource) playbackSource.stop(); } catch(e) {}
+  playbackSource = null;
+}
+
+function stopPlayback() {
+  stopSource();
+  isPlaying = false;
+  playbackOffset = 0;
+  currentStepIndex = -1;
+  document.getElementById('playBtn').textContent = 'PLAY';
+  document.getElementById('playBtn').classList.remove('active');
+  document.getElementById('progressFill').style.width = '0%';
+  document.getElementById('currentTime').textContent = '0:00';
+  cancelAnimationFrame(animFrame);
+  document.querySelectorAll('.grid-cell.playhead').forEach(c => c.classList.remove('playhead'));
+}
+
+function updatePlayhead() {
+  if (!isPlaying) return;
+  const elapsed = audioCtx.currentTime - playbackStartTime;
+
+  if (elapsed >= audioBuffer.duration) {
+    stopPlayback();
+    return;
+  }
+
+  const pct = (elapsed / audioBuffer.duration) * 100;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('currentTime').textContent = formatTime(elapsed);
+
+  if (gridData.stepDur > 0) {
+    const firstBeat = gridData.firstBeat || 0;
+    let stepIdx = -1;
+    if (elapsed >= firstBeat) {
+      stepIdx = Math.floor((elapsed - firstBeat) / gridData.stepDur);
+    }
+    if (stepIdx >= 0 && stepIdx !== currentStepIndex) {
+      // Remove old playhead (all 3 rows)
+      document.querySelectorAll('.grid-cell.playhead').forEach(c => c.classList.remove('playhead'));
+
+      const barIdx = Math.floor(stepIdx / 16);
+      const stepInBar = stepIdx % 16;
+
+      if (viewMode === 'single' && barIdx !== currentBarIndex) {
+        currentBarIndex = barIdx;
+        renderGrid();
+      } else if (viewMode === '4bar' && (barIdx < currentBarIndex || barIdx >= currentBarIndex + 4)) {
+        currentBarIndex = Math.floor(barIdx / 4) * 4;
+        renderGrid();
+      }
+
+      // Highlight entire column (all instruments)
+      document.querySelectorAll(
+        `.grid-cell[data-bar="${barIdx}"][data-step="${stepInBar}"]`
+      ).forEach(c => c.classList.add('playhead'));
+
+      currentStepIndex = stepIdx;
+      document.getElementById('currentBarDisplay').textContent = barIdx + 1;
+    }
+  }
+
+  drawWaveformPlayhead(elapsed);
+  animFrame = requestAnimationFrame(updatePlayhead);
+}
+
+function seekFromProgress(e) {
+  if (!audioBuffer) return;
+  const rect = e.target.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  const newOffset = pct * audioBuffer.duration;
+  if (isPlaying) {
+    stopSource();
+    startSource(newOffset);
+  } else {
+    playbackOffset = newOffset;
+    document.getElementById('progressFill').style.width = (pct * 100) + '%';
+    document.getElementById('currentTime').textContent = formatTime(newOffset);
+  }
+}
+
+// ─── BPM CONTROLS ───────────────────────────────────────────────────────────
+
+function halveBPM() {
+  if (!detectedBPM) return;
+  detectedBPM = Math.round(detectedBPM / 2);
+  document.getElementById('bpmInput').value = detectedBPM;
+  requantize();
+}
+
+function doubleBPM() {
+  if (!detectedBPM) return;
+  detectedBPM = Math.round(detectedBPM * 2);
+  document.getElementById('bpmInput').value = detectedBPM;
+  requantize();
+}
+
+function onBPMChange() {
+  const val = parseInt(document.getElementById('bpmInput').value);
+  if (!val || val < 20 || val > 400) return;
+  detectedBPM = val;
+  requantize();
+}
+
+function requantize() {
+  if (!audioBuffer || !detectedBPM) return;
+  gridData = quantizeToGrid(onsetData, detectedBPM);
+  currentBarIndex = Math.min(currentBarIndex, Math.max(0, gridData.bars.length - 1));
+  renderGrid();
+  drawWaveformOverview();
+  updateStats();
+}
+
+function onSensitivityChange(val) {
+  sensitivity = val / 100;
+  document.getElementById('sensitivityVal').textContent = sensitivity.toFixed(2);
+  if (!audioBuffer) return;
+  onsetData = detectOnsets(audioBuffer, sensitivity);
+  detectedBPM = detectBPMFromFlux(onsetData);
+  document.getElementById('bpmInput').value = detectedBPM || '--';
+  if (detectedBPM) {
+    gridData = quantizeToGrid(onsetData, detectedBPM);
+  }
+  currentBarIndex = Math.min(currentBarIndex, Math.max(0, gridData.bars.length - 1));
+  renderGrid();
+  drawWaveformOverview();
+  updateStats();
+}
+
+// ─── WAVEFORM OVERVIEW ──────────────────────────────────────────────────────
+
+function drawWaveformOverview() {
+  const canvas = document.getElementById('waveformOverview');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.scale(dpr, dpr);
+
+  const W = rect.width;
+  const H = rect.height;
+
+  if (!audioBuffer) { ctx.clearRect(0, 0, W, H); return; }
+
+  ctx.fillStyle = '#111118';
+  ctx.fillRect(0, 0, W, H);
+
+  // Waveform
+  const data = audioBuffer.getChannelData(0);
+  const step = Math.floor(data.length / W);
+  ctx.strokeStyle = '#ff664466';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x < W; x++) {
+    const idx = x * step;
+    let sum = 0;
+    const chunkSize = Math.min(step, 512);
+    for (let j = 0; j < chunkSize && idx + j < data.length; j++) {
+      sum += data[idx + j] * data[idx + j];
+    }
+    const rms = Math.sqrt(sum / chunkSize);
+    const barH = rms * H * 3;
+    ctx.moveTo(x, H / 2 - barH);
+    ctx.lineTo(x, H / 2 + barH);
+  }
+  ctx.stroke();
+
+  // Onset markers colored by instrument (use first active instrument)
+  for (let i = 0; i < onsetData.times.length; i++) {
+    const t = onsetData.times[i];
+    const flags = onsetData.instruments[i];
+    const x = (t / audioBuffer.duration) * W;
+    // Color by priority: kick > snare > hihat
+    let color = '#44aaff'; // default hihat
+    if (flags.kick) color = '#ff6644';
+    else if (flags.snare) color = '#ffaa00';
+    ctx.strokeStyle = color + '66';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+
+  // Bar boundaries
+  if (detectedBPM) {
+    ctx.strokeStyle = '#ffffff15';
+    const barDur = (60 / detectedBPM) * 4;
+    for (let t = 0; t < audioBuffer.duration; t += barDur) {
+      const x = (t / audioBuffer.duration) * W;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+  }
+
+  canvas.onclick = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const pct = (e.clientX - r.left) / r.width;
+    const newOffset = pct * audioBuffer.duration;
+    if (isPlaying) {
+      stopSource();
+      startSource(newOffset);
+    } else {
+      playbackOffset = newOffset;
+      document.getElementById('progressFill').style.width = (pct * 100) + '%';
+      document.getElementById('currentTime').textContent = formatTime(newOffset);
+    }
+  };
+}
+
+function drawWaveformPlayhead(elapsed) {
+  const canvas = document.getElementById('waveformOverview');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.getBoundingClientRect().width;
+  const H = canvas.getBoundingClientRect().height;
+
+  drawWaveformOverview();
+  const x = (elapsed / audioBuffer.duration) * W;
+  ctx.strokeStyle = '#ff6644';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, 0);
+  ctx.lineTo(x, H);
+  ctx.stroke();
+}
+
+// ─── EXPORT ─────────────────────────────────────────────────────────────────
+
+function exportMiniNotation() {
+  if (!gridData.bars.length) return;
+  const lines = [];
+  for (const inst of INSTRUMENTS) {
+    const barStrs = gridData.bars.map(bar => {
+      return bar.map(step => step.some(e => e.instrument === inst) ? 'x' : '~').join(' ');
+    });
+    lines.push(`// ${INST_LABELS[inst]}`);
+    lines.push(barStrs.join(' | '));
+  }
+  const notation = lines.join('\n');
+  navigator.clipboard.writeText(notation).then(() => {
+    setStatus('Mini-notation copied to clipboard!', 'success');
+  }).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = notation;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    setStatus('Mini-notation copied to clipboard!', 'success');
+  });
+}
+
+function clearGrid() {
+  for (let i = 0; i < gridData.grid.length; i++) {
+    gridData.grid[i] = [];
+  }
+  for (const bar of gridData.bars) {
+    for (let i = 0; i < bar.length; i++) {
+      bar[i] = [];
+    }
+  }
+  renderGrid();
+  updateStats();
+}
+
+// ─── UTILS ──────────────────────────────────────────────────────────────────
+// formatTime loaded from shared/timing.js
+
+function updateStats() {
+  let kickHits = 0, snareHits = 0, hihatHits = 0, totalSteps = 0;
+  for (const step of gridData.grid) {
+    if (step.some(e => e.instrument === 'kick')) kickHits++;
+    if (step.some(e => e.instrument === 'snare')) snareHits++;
+    if (step.some(e => e.instrument === 'hihat')) hihatHits++;
+    totalSteps++;
+  }
+  const total = kickHits + snareHits + hihatHits;
+  document.getElementById('barCount').textContent = gridData.bars.length;
+  document.getElementById('kickCount').textContent = kickHits;
+  document.getElementById('snareCount').textContent = snareHits;
+  document.getElementById('hihatCount').textContent = hihatHits;
+  document.getElementById('density').textContent = totalSteps > 0
+    ? (total / (totalSteps * 3) * 100).toFixed(1) + '%'
+    : '--';
+}
+
+function setStatus(msg, cls = '') {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+</script>
+</body>
+</html>

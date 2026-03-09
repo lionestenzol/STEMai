@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Heart On Ice - Stem Player</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    color: #e0e0f0;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+  }
+  h1 { color: #00ff9f; font-size: 18px; letter-spacing: 0.2em; margin-bottom: 8px; }
+  .subtitle { color: #555; font-size: 11px; letter-spacing: 0.15em; margin-bottom: 32px; }
+  .player { width: 100%; max-width: 700px; }
+  .controls {
+    display: flex; gap: 12px; justify-content: center; margin-bottom: 32px;
+  }
+  button {
+    background: #1a1a2e; border: 1px solid #2a2a3e; color: #e0e0f0;
+    padding: 10px 24px; border-radius: 6px; cursor: pointer;
+    font-family: inherit; font-size: 12px; letter-spacing: 0.1em;
+    transition: all 0.15s;
+  }
+  button:hover { border-color: #00ff9f; color: #00ff9f; }
+  button.active { background: #00ff9f; color: #000; border-color: #00ff9f; font-weight: 700; }
+  .stem-row {
+    display: flex; flex-direction: column; gap: 0;
+    padding: 12px 16px; border: 1px solid #1e1e2e; border-radius: 8px;
+    margin-bottom: 8px; background: #111118;
+  }
+  .stem-controls {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .stem-row.muted { opacity: 0.35; }
+  .stem-name { width: 80px; font-size: 12px; color: #ccc; text-transform: uppercase; letter-spacing: 0.1em; }
+  .mute-btn {
+    padding: 4px 10px; font-size: 10px; border-radius: 4px;
+    background: #00ff9f22; border: 1px solid #00ff9f44; color: #00ff9f;
+  }
+  .mute-btn.muted { background: #ff444422; border-color: #ff444444; color: #ff4444; }
+  .solo-btn {
+    padding: 4px 10px; font-size: 10px; border-radius: 4px;
+    background: #ffaa0022; border: 1px solid #ffaa0044; color: #ffaa00;
+  }
+  .solo-btn.active { background: #ffaa00; color: #000; }
+  .volume-slider {
+    flex: 1; -webkit-appearance: none; appearance: none;
+    height: 4px; background: #1e1e2e; border-radius: 2px; outline: none;
+  }
+  .volume-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    background: #00ff9f; border-radius: 50%; cursor: pointer;
+  }
+  .vol-label { width: 36px; font-size: 10px; color: #555; text-align: right; }
+  .stem-viz {
+    width: 100%;
+    height: 32px;
+    display: block;
+    border-radius: 4px;
+    margin-top: 6px;
+  }
+  .progress-container {
+    width: 100%; height: 6px; background: #1e1e2e; border-radius: 3px;
+    margin: 20px 0; cursor: pointer; position: relative;
+  }
+  .progress-bar {
+    height: 100%; background: #00ff9f; border-radius: 3px;
+    width: 0%; transition: width 0.1s linear;
+  }
+  .time-display { display: flex; justify-content: space-between; font-size: 10px; color: #555; margin-bottom: 16px; }
+  .status { text-align: center; font-size: 11px; color: #444; margin-top: 16px; letter-spacing: 0.1em; }
+  .loading { color: #ffaa00; }
+  #visualizer {
+    width: 100%;
+    height: 120px;
+    border-radius: 8px;
+    background: #111118;
+    border: 1px solid #1e1e2e;
+    margin-bottom: 16px;
+    display: block;
+  }
+  .bpm-display {
+    text-align: center;
+    margin-bottom: 16px;
+    padding: 12px;
+    background: #111118;
+    border: 1px solid #1e1e2e;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+  .bpm-label {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: #555;
+    text-transform: uppercase;
+  }
+  .bpm-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #00ff9f;
+    letter-spacing: 0.05em;
+  }
+  .bpm-detecting {
+    font-size: 11px;
+    color: #ffaa00;
+    letter-spacing: 0.1em;
+  }
+  .upload-section {
+    margin-top: 12px;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .upload-btn {
+    background: transparent;
+    border: 1px dashed #2a2a3e;
+    color: #555;
+    padding: 10px 24px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    width: 100%;
+    transition: all 0.2s;
+  }
+  .upload-btn:hover {
+    border-color: #00ff9f;
+    color: #00ff9f;
+    background: #00ff9f08;
+  }
+</style>
+</head>
+<body>
+<h1>HEART ON ICE - STEM PLAYER</h1>
+<div class="subtitle">ROD WAVE · Eb MINOR · 79 BPM</div>
+
+<div class="player">
+  <div class="controls">
+    <button id="playBtn" onclick="togglePlay()">PLAY</button>
+    <button onclick="stopAll()">STOP</button>
+    <button onclick="resetAll()">RESET</button>
+  </div>
+
+  <div class="progress-container" id="progressContainer" onclick="seek(event)">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+  <div class="time-display">
+    <span id="currentTime">0:00</span>
+    <span id="totalTime">0:00</span>
+  </div>
+
+  <canvas id="visualizer"></canvas>
+
+  <div class="bpm-display" id="bpmSection" style="display:none;">
+    <span class="bpm-label">DETECTED BPM</span>
+    <span class="bpm-value" id="detectedBPM">--</span>
+  </div>
+
+  <div id="stems"></div>
+
+  <div class="upload-section">
+    <button class="upload-btn" onclick="document.getElementById('fileUpload').click()">
+      + UPLOAD STEM
+    </button>
+    <input type="file" id="fileUpload" accept=".wav,.mp3,.flac,.ogg,.m4a,.aac"
+           style="display:none" onchange="handleUpload(event)">
+  </div>
+
+  <div class="status" id="status">Loading stems...</div>
+</div>
+
+<script src="shared/constants.js"></script>
+<script src="shared/timing.js"></script>
+<script>
+const STEMS = [
+  { name: 'bass', file: 'bass.wav', color: '#00ff9f' },
+  { name: 'drums', file: 'drums.wav', color: '#ff6644' },
+  { name: 'other', file: 'other.wav', color: '#44aaff' },
+  { name: 'vocals', file: 'vocals.wav', color: '#ffaa00' },
+];
+
+const UPLOAD_COLORS = ['#ff66aa', '#aa66ff', '#66ffcc', '#ff9966', '#66aaff', '#ffcc44'];
+let uploadCounter = 0;
+
+let audioCtx = null;
+let masterGain = null;
+let analyserNode = null;
+let sources = {};
+let gainNodes = {};
+let buffers = {};
+let isPlaying = false;
+let startTime = 0;
+let pauseOffset = 0;
+let duration = 0;
+let soloStem = null;
+let mutedStems = new Set();
+let animFrame = null;
+let visualizerCanvas = null;
+let visualizerCtx = null;
+let vizAnimFrame = null;
+let stemAnalysers = {};
+let stemVizCanvases = {};
+
+// BPM detection now uses shared/timing.js: detectBPMQuick(audioBuffer)
+
+// ─── VISUALIZER ─────────────────────────────────────────────────────────────
+
+function initVisualizer() {
+  visualizerCanvas = document.getElementById('visualizer');
+  visualizerCtx = visualizerCanvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = visualizerCanvas.getBoundingClientRect();
+  visualizerCanvas.width = rect.width * dpr;
+  visualizerCanvas.height = rect.height * dpr;
+  visualizerCtx.scale(dpr, dpr);
+}
+
+function drawVisualizer() {
+  if (!analyserNode || !visualizerCtx) return;
+
+  const bufferLength = analyserNode.frequencyBinCount;
+  const dataArray = new Uint8Array(bufferLength);
+  analyserNode.getByteFrequencyData(dataArray);
+
+  const W = visualizerCanvas.getBoundingClientRect().width;
+  const H = visualizerCanvas.getBoundingClientRect().height;
+
+  visualizerCtx.clearRect(0, 0, W, H);
+
+  // Subtle grid lines
+  visualizerCtx.strokeStyle = '#1e1e2e';
+  visualizerCtx.lineWidth = 1;
+  for (let y = 0; y < H; y += 30) {
+    visualizerCtx.beginPath();
+    visualizerCtx.moveTo(0, y);
+    visualizerCtx.lineTo(W, y);
+    visualizerCtx.stroke();
+  }
+
+  // Frequency bars
+  const barCount = 64;
+  const gap = 2;
+  const barWidth = (W / barCount) - gap;
+
+  for (let i = 0; i < barCount; i++) {
+    const value = dataArray[i];
+    const barHeight = (value / 255) * H * 0.9;
+    const x = i * (barWidth + gap);
+    const y = H - barHeight;
+
+    const gradient = visualizerCtx.createLinearGradient(x, H, x, y);
+    gradient.addColorStop(0, '#00ff9f');
+    gradient.addColorStop(0.5, '#00ff9f88');
+    gradient.addColorStop(1, '#00ff9f22');
+    visualizerCtx.fillStyle = gradient;
+    visualizerCtx.fillRect(x, y, barWidth, barHeight);
+  }
+
+  drawStemVisualizers();
+  vizAnimFrame = requestAnimationFrame(drawVisualizer);
+}
+
+function stopVisualizer() {
+  cancelAnimationFrame(vizAnimFrame);
+  if (visualizerCtx) {
+    const W = visualizerCanvas.getBoundingClientRect().width;
+    const H = visualizerCanvas.getBoundingClientRect().height;
+    visualizerCtx.clearRect(0, 0, W, H);
+  }
+  // Clear per-stem visualizers
+  for (const name in stemVizCanvases) {
+    const { canvas, ctx } = stemVizCanvases[name];
+    const W = canvas.getBoundingClientRect().width;
+    const H = canvas.getBoundingClientRect().height;
+    ctx.clearRect(0, 0, W, H);
+  }
+}
+
+// ─── PER-STEM VISUALIZERS ────────────────────────────────────────────────────
+
+function initStemViz(name) {
+  const canvas = document.getElementById(`viz-${name}`);
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  stemVizCanvases[name] = { canvas, ctx };
+}
+
+function drawStemVisualizers() {
+  for (const stem of STEMS) {
+    const analyser = stemAnalysers[stem.name];
+    const vizData = stemVizCanvases[stem.name];
+    if (!analyser || !vizData) continue;
+
+    const { canvas, ctx } = vizData;
+    const W = canvas.getBoundingClientRect().width;
+    const H = canvas.getBoundingClientRect().height;
+
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+    analyser.getByteFrequencyData(dataArray);
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Draw bars with stem's color
+    const barCount = 32;
+    const gap = 1;
+    const barWidth = (W / barCount) - gap;
+    const color = stem.color;
+
+    for (let i = 0; i < barCount; i++) {
+      const value = dataArray[i];
+      const barHeight = (value / 255) * H * 0.95;
+      const x = i * (barWidth + gap);
+      const y = H - barHeight;
+
+      const gradient = ctx.createLinearGradient(x, H, x, y);
+      gradient.addColorStop(0, color);
+      gradient.addColorStop(0.6, color + '88');
+      gradient.addColorStop(1, color + '22');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x, y, barWidth, barHeight);
+    }
+  }
+}
+
+// ─── AUDIO INIT ─────────────────────────────────────────────────────────────
+
+async function init() {
+  audioCtx = new AudioContext();
+
+  // Master chain: all stems → masterGain → analyser → destination
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 1.0;
+  analyserNode = audioCtx.createAnalyser();
+  analyserNode.fftSize = 256;
+  analyserNode.smoothingTimeConstant = 0.8;
+  masterGain.connect(analyserNode);
+  analyserNode.connect(audioCtx.destination);
+
+  initVisualizer();
+
+  const stemsDiv = document.getElementById('stems');
+  let loaded = 0;
+
+  for (const stem of STEMS) {
+    const row = document.createElement('div');
+    row.className = 'stem-row';
+    row.id = `row-${stem.name}`;
+    row.innerHTML = `
+      <div class="stem-controls">
+        <div class="stem-name" style="color: ${stem.color}">${stem.name}</div>
+        <button class="mute-btn" id="mute-${stem.name}" onclick="toggleMute('${stem.name}')">M</button>
+        <button class="solo-btn" id="solo-${stem.name}" onclick="toggleSolo('${stem.name}')">S</button>
+        <input type="range" class="volume-slider" id="vol-${stem.name}" min="0" max="100" value="80"
+               oninput="setVolume('${stem.name}', this.value)">
+        <span class="vol-label" id="vollabel-${stem.name}">80%</span>
+      </div>
+      <canvas class="stem-viz" id="viz-${stem.name}"></canvas>
+    `;
+    stemsDiv.appendChild(row);
+
+    // Per-stem analyser: gain → stemAnalyser → masterGain
+    const stemAn = audioCtx.createAnalyser();
+    stemAn.fftSize = 128;
+    stemAn.smoothingTimeConstant = 0.75;
+    stemAnalysers[stem.name] = stemAn;
+
+    gainNodes[stem.name] = audioCtx.createGain();
+    gainNodes[stem.name].gain.value = 0.8;
+    gainNodes[stem.name].connect(stemAn);
+    stemAn.connect(masterGain);
+
+    // Init per-stem canvas
+    initStemViz(stem.name);
+
+    try {
+      const resp = await fetch(`http://localhost:8081/${stem.file}`);
+      const arrayBuf = await resp.arrayBuffer();
+      buffers[stem.name] = await audioCtx.decodeAudioData(arrayBuf);
+      loaded++;
+      document.getElementById('status').textContent = `Loaded ${loaded}/${STEMS.length} stems...`;
+      if (buffers[stem.name].duration > duration) duration = buffers[stem.name].duration;
+    } catch (e) {
+      document.getElementById('status').textContent = `Error loading ${stem.name}: ${e.message}`;
+      document.getElementById('status').className = 'status loading';
+    }
+  }
+
+  document.getElementById('totalTime').textContent = formatTime(duration);
+  document.getElementById('status').textContent = `All ${STEMS.length} stems loaded. Press PLAY.`;
+
+  // Auto-detect BPM from drums buffer
+  const bpmSource = buffers['drums'] || buffers[Object.keys(buffers)[0]];
+  if (bpmSource) {
+    setTimeout(() => {
+      const detected = detectBPMQuick(bpmSource);
+      if (detected) {
+        document.getElementById('detectedBPM').textContent = detected;
+        document.getElementById('bpmSection').style.display = 'flex';
+      }
+    }, 100);
+  }
+}
+
+// formatTime loaded from shared/timing.js
+
+function startPlayback(offset = 0) {
+  for (const stem of STEMS) {
+    if (!buffers[stem.name]) continue;
+    if (offset >= buffers[stem.name].duration) continue;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffers[stem.name];
+    src.connect(gainNodes[stem.name]);
+    src.start(0, offset);
+    sources[stem.name] = src;
+  }
+  startTime = audioCtx.currentTime - offset;
+  isPlaying = true;
+  updateProgress();
+  drawVisualizer();
+}
+
+function togglePlay() {
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  if (isPlaying) {
+    pauseOffset = audioCtx.currentTime - startTime;
+    stopSources();
+    isPlaying = false;
+    document.getElementById('playBtn').textContent = 'PLAY';
+    document.getElementById('playBtn').classList.remove('active');
+    cancelAnimationFrame(animFrame);
+    stopVisualizer();
+  } else {
+    startPlayback(pauseOffset);
+    document.getElementById('playBtn').textContent = 'PAUSE';
+    document.getElementById('playBtn').classList.add('active');
+  }
+}
+
+function stopSources() {
+  for (const name in sources) {
+    try { sources[name].stop(); } catch(e) {}
+  }
+  sources = {};
+}
+
+function stopAll() {
+  stopSources();
+  isPlaying = false;
+  pauseOffset = 0;
+  document.getElementById('playBtn').textContent = 'PLAY';
+  document.getElementById('playBtn').classList.remove('active');
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('currentTime').textContent = '0:00';
+  cancelAnimationFrame(animFrame);
+  stopVisualizer();
+}
+
+function resetAll() {
+  stopAll();
+  soloStem = null;
+  mutedStems.clear();
+  for (const stem of STEMS) {
+    document.getElementById(`vol-${stem.name}`).value = 80;
+    document.getElementById(`vollabel-${stem.name}`).textContent = '80%';
+    gainNodes[stem.name].gain.value = 0.8;
+    document.getElementById(`mute-${stem.name}`).classList.remove('muted');
+    document.getElementById(`solo-${stem.name}`).classList.remove('active');
+    document.getElementById(`row-${stem.name}`).classList.remove('muted');
+  }
+  updateGains();
+}
+
+function seek(e) {
+  const rect = e.target.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  const newOffset = pct * duration;
+  if (isPlaying) {
+    stopSources();
+    startPlayback(newOffset);
+  } else {
+    pauseOffset = newOffset;
+    document.getElementById('progressBar').style.width = (pct * 100) + '%';
+    document.getElementById('currentTime').textContent = formatTime(newOffset);
+  }
+}
+
+function updateProgress() {
+  if (!isPlaying) return;
+  const elapsed = audioCtx.currentTime - startTime;
+  const pct = Math.min(elapsed / duration * 100, 100);
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('currentTime').textContent = formatTime(elapsed);
+  if (elapsed >= duration) {
+    stopAll();
+    return;
+  }
+  animFrame = requestAnimationFrame(updateProgress);
+}
+
+function setVolume(name, val) {
+  const v = val / 100;
+  gainNodes[name].gain.value = v;
+  document.getElementById(`vollabel-${name}`).textContent = val + '%';
+}
+
+function toggleMute(name) {
+  if (mutedStems.has(name)) {
+    mutedStems.delete(name);
+    document.getElementById(`mute-${name}`).classList.remove('muted');
+    document.getElementById(`row-${name}`).classList.remove('muted');
+  } else {
+    mutedStems.add(name);
+    document.getElementById(`mute-${name}`).classList.add('muted');
+    document.getElementById(`row-${name}`).classList.add('muted');
+  }
+  updateGains();
+}
+
+function toggleSolo(name) {
+  if (soloStem === name) {
+    soloStem = null;
+    document.getElementById(`solo-${name}`).classList.remove('active');
+  } else {
+    if (soloStem) document.getElementById(`solo-${soloStem}`).classList.remove('active');
+    soloStem = name;
+    document.getElementById(`solo-${name}`).classList.add('active');
+  }
+  updateGains();
+  for (const stem of STEMS) {
+    const row = document.getElementById(`row-${stem.name}`);
+    if (soloStem && stem.name !== soloStem) {
+      row.classList.add('muted');
+    } else if (!mutedStems.has(stem.name)) {
+      row.classList.remove('muted');
+    }
+  }
+}
+
+function updateGains() {
+  for (const stem of STEMS) {
+    const slider = document.getElementById(`vol-${stem.name}`);
+    const baseVol = slider.value / 100;
+    let finalVol = baseVol;
+    if (mutedStems.has(stem.name)) finalVol = 0;
+    if (soloStem && stem.name !== soloStem) finalVol = 0;
+    gainNodes[stem.name].gain.value = finalVol;
+  }
+}
+
+// ─── FILE UPLOAD ────────────────────────────────────────────────────────────
+
+async function handleUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!audioCtx) {
+    audioCtx = new AudioContext();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 1.0;
+    analyserNode = audioCtx.createAnalyser();
+    analyserNode.fftSize = 256;
+    analyserNode.smoothingTimeConstant = 0.8;
+    masterGain.connect(analyserNode);
+    analyserNode.connect(audioCtx.destination);
+  }
+
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = `Loading ${file.name}...`;
+  statusEl.className = 'status loading';
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+    let stemName = file.name.replace(/\.[^.]+$/, '')
+                             .toLowerCase()
+                             .replace(/[^a-z0-9]/g, '_')
+                             .substring(0, 14);
+    let counter = 1;
+    while (buffers[stemName]) {
+      stemName = `${stemName.substring(0, 12)}_${counter++}`;
+    }
+
+    const color = UPLOAD_COLORS[uploadCounter % UPLOAD_COLORS.length];
+    uploadCounter++;
+
+    buffers[stemName] = audioBuffer;
+    if (audioBuffer.duration > duration) {
+      duration = audioBuffer.duration;
+      document.getElementById('totalTime').textContent = formatTime(duration);
+    }
+
+    gainNodes[stemName] = audioCtx.createGain();
+    gainNodes[stemName].gain.value = 0.8;
+
+    const stemEntry = { name: stemName, file: file.name, color: color };
+    STEMS.push(stemEntry);
+
+    const stemsDiv = document.getElementById('stems');
+    const row = document.createElement('div');
+    row.className = 'stem-row';
+    row.id = `row-${stemName}`;
+    row.innerHTML = `
+      <div class="stem-controls">
+        <div class="stem-name" style="color: ${color}">${stemName}</div>
+        <button class="mute-btn" id="mute-${stemName}" onclick="toggleMute('${stemName}')">M</button>
+        <button class="solo-btn" id="solo-${stemName}" onclick="toggleSolo('${stemName}')">S</button>
+        <input type="range" class="volume-slider" id="vol-${stemName}" min="0" max="100" value="80"
+               oninput="setVolume('${stemName}', this.value)">
+        <span class="vol-label" id="vollabel-${stemName}">80%</span>
+      </div>
+      <canvas class="stem-viz" id="viz-${stemName}"></canvas>
+    `;
+    stemsDiv.appendChild(row);
+
+    // Per-stem analyser for uploaded stem
+    const stemAn = audioCtx.createAnalyser();
+    stemAn.fftSize = 128;
+    stemAn.smoothingTimeConstant = 0.75;
+    stemAnalysers[stemName] = stemAn;
+
+    gainNodes[stemName].connect(stemAn);
+    stemAn.connect(masterGain);
+
+    initStemViz(stemName);
+
+    // If playing, start this stem at the current offset
+    if (isPlaying) {
+      const currentOffset = audioCtx.currentTime - startTime;
+      if (currentOffset < audioBuffer.duration) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.connect(gainNodes[stemName]);
+        src.start(0, currentOffset);
+        sources[stemName] = src;
+      }
+    }
+
+    // Run BPM detection on uploaded file
+    setTimeout(() => {
+      const detected = detectBPMQuick(audioBuffer);
+      if (detected) {
+        document.getElementById('detectedBPM').textContent = detected;
+        document.getElementById('bpmSection').style.display = 'flex';
+      }
+    }, 50);
+
+    statusEl.textContent = `Uploaded "${stemName}" (${formatTime(audioBuffer.duration)})`;
+    statusEl.className = 'status';
+  } catch (err) {
+    statusEl.textContent = `Error loading file: ${err.message}`;
+    statusEl.className = 'status loading';
+  }
+
+  event.target.value = '';
+}
+
+init();
+</script>
+</body>
+</html>

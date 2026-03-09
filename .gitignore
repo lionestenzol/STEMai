@@ -1,0 +1,21 @@
+# Audio files (too large for git)
+*.wav
+*.mp3
+*.flac
+*.aif
+*.ogg
+*.m4a
+*.aac
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Output (generated files)
+output/
+
+# IDE / tools
+.claude/
+.playwright-mcp/

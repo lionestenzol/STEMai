@@ -1,0 +1,6 @@
+{
+  "hoi_bass": { "0": "bass.wav" },
+  "hoi_drums": { "0": "drums.wav" },
+  "hoi_other": { "0": "other.wav" },
+  "hoi_vocals": { "0": "vocals.wav" }
+}
